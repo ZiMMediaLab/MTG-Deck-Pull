@@ -1,5 +1,5 @@
 // Deck Pull service worker: offline app shell + cached Scryfall data and images.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL = `deckpull-shell-${VERSION}`;
 const DATA = 'deckpull-scryfall-data';
 const IMAGES = 'deckpull-scryfall-images';
