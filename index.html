@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#160f1c">
+<meta name="description" content="Import a Magic: The Gathering decklist and pull each card from your collection, one at a time.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Deck Pull">
+<title>Deck Pull</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion-ish hobby tool: a candlelit grimoire you pull cards from
+   IDEA the card in hand on the left, the deck's ledger on the right
+   PICTURE the full Scryfall card image, large
+   COLOUR deep aubergine ground, parchment ink, tarnished gold, emerald found, ember missing
+   TYPE Cinzel display + Inter text
+   LAYOUT laptop: card stage 60% left, ledger 40% right; phone: card, controls, then list */
+:root{--bg:#160f1c;--panel:#221829;--panel2:#2c2034;--line:#3d2f47;--ink:#f1e8d8;--dim:#b9aac2;--gold:#d9b25f;--gold2:#f3d58c;--ok:#3fbf7f;--bad:#e2603f;--cur:#d9b25f;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{-webkit-tap-highlight-color:transparent}
+.offline{margin-top:14px;color:var(--dim);font-size:14px}
+body{background:radial-gradient(ellipse at 30% 0%,#2a1a33 0%,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+h1,h2,.display{font-family:Cinzel,Georgia,serif;letter-spacing:.01em}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:calc(14px + env(safe-area-inset-top,0px)) max(3vw,16px,env(safe-area-inset-right,0px)) 14px max(3vw,16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:rgba(22,15,28,.85);position:sticky;top:0;z-index:5;backdrop-filter:blur(6px)}
+header h1{font-size:22px;margin:0;font-weight:800;color:var(--gold2)}
+.prog{flex:1 1 260px;display:flex;align-items:center;gap:12px}
+.bar{flex:1;height:10px;border-radius:6px;background:var(--panel2);overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#9a7430,var(--gold2));transition:width .3s}
+.prog b{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.hbtn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 12px;color:var(--dim)}
+.hbtn:hover{color:var(--ink);border-color:var(--gold)}
+main{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:20px;padding:20px max(3vw,16px);max-width:1500px;margin:0 auto}
+.stage{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:22px;align-items:start;position:sticky;top:calc(76px + env(safe-area-inset-top,0px))}
+.cardimg{width:min(400px,38vw);aspect-ratio:488/680;border-radius:4.5%/3.3%;background:var(--panel2);box-shadow:0 18px 40px rgba(0,0,0,.55),0 0 0 1px rgba(217,178,95,.25);overflow:hidden;position:relative}
+.cardimg img{width:100%;height:100%;object-fit:cover;display:block}
+.cardimg .noimg{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:var(--dim);font-family:Cinzel,serif;font-size:20px}
+.flip{margin-top:10px;width:100%}
+.info{display:flex;flex-direction:column;gap:12px}
+.step{color:var(--gold);font-weight:600;font-size:14px}
+.info h2{margin:0;font-size:clamp(24px,2.6vw,34px);line-height:1.1}
+.cost{display:flex;gap:3px;flex-wrap:wrap;align-items:center}
+.type{font-weight:600;color:var(--dim);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 0}
+.oracle{white-space:pre-wrap;font-size:15px}
+.oracle p{margin:0 0 8px}
+.flavor{font-style:italic;color:var(--dim)}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:13px;color:var(--dim)}
+.meta dt{color:var(--gold)}
+.meta dd{margin:0}
+.pt{font-family:Cinzel,serif;font-size:20px;font-weight:800}
+.qty{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.qty .n{font-family:Cinzel,serif;font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.qty button{width:44px;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);font-size:22px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.btn{border-radius:10px;padding:12px 18px;border:1px solid var(--line);background:var(--panel2);font-weight:600;min-height:48px}
+.btn:hover{border-color:var(--gold)}
+.btn.primary{background:linear-gradient(180deg,#e8c470,#b98a36);color:#22140a;border-color:#f3d58c;font-size:17px;flex:1 1 200px;font-family:Cinzel,serif;font-weight:800}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.miss{color:#ffb39f}
+.btn:disabled{opacity:.4;cursor:default}
+.keys{font-size:12.5px;color:var(--dim)}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;font:12px Inter,sans-serif;background:var(--panel)}
+.ledger{background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;max-height:calc(100vh - 116px);position:sticky;top:76px}
+.lhead{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.lhead h2{margin:0;font-size:18px}
+select{font:inherit;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.list{overflow:auto;flex:1}
+.grp{padding:10px 14px 4px;font-family:Cinzel,serif;color:var(--gold);font-size:13px;font-weight:600;position:sticky;top:0;background:var(--panel)}
+.row{display:grid;grid-template-columns:22px 30px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 14px;border:0;background:none;width:100%;text-align:left;border-left:3px solid transparent}
+.row:hover{background:var(--panel2)}
+.row .q{color:var(--dim);font-variant-numeric:tabular-nums;text-align:right}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .ci{display:flex;gap:2px}
+.row.cur{background:rgba(217,178,95,.14);border-left-color:var(--gold)}
+.row.cur .nm{font-weight:600;color:var(--gold2)}
+.row.ok .nm{color:var(--dim);text-decoration:line-through;text-decoration-color:rgba(63,191,127,.6)}
+.row.bad .nm{color:#ffb39f}
+.st{font-size:14px;text-align:center}
+.st.ok{color:var(--ok)}.st.bad{color:var(--bad)}.st.cur{color:var(--gold)}
+.lfoot{padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap}
+.pip{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font:700 11px/1 Inter,sans-serif;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35);flex:none}
+.pip img{width:100%;height:100%}
+.cost .pip{width:22px;height:22px;font-size:12px}
+.oracle .pip{width:16px;height:16px;font-size:10px;vertical-align:-3px;margin:0 1px}
+.pW{background:#f8f2cf;color:#3a3220}.pU{background:#a8d4ef;color:#0b3554}.pB{background:#b9aeb0;color:#150b00}.pR{background:#f1a183;color:#4a0f05}.pG{background:#9fd3ac;color:#0c3b1f}.pC,.pN{background:#cdc4c0;color:#2a2422}
+/* import screen */
+.import{max-width:860px;margin:0 auto;padding:calc(clamp(28px,6vw,70px) + env(safe-area-inset-top,0px)) max(5vw,16px) calc(40px + env(safe-area-inset-bottom,0px))}
+.import h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 10px;color:var(--gold2)}
+.import p.lead{font-size:17px;color:var(--dim);margin:0 0 26px;max-width:60ch}
+.drop{border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;background:var(--panel);transition:border-color .2s,background .2s}
+.drop.over{border-color:var(--gold);background:var(--panel2)}
+.drop strong{font-family:Cinzel,serif;font-size:20px;display:block;margin-bottom:6px}
+textarea{width:100%;min-height:180px;margin-top:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;font:14px/1.45 ui-monospace,Menlo,monospace;resize:vertical}
+.irow{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.err{color:#ffb39f;margin-top:12px;white-space:pre-wrap}
+.loading{display:grid;place-items:center;min-height:60vh;text-align:center;gap:14px;padding:20px}
+.spin{width:64px;height:64px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--gold);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.resume{margin-top:18px;padding:14px 16px;border:1px solid var(--gold);border-radius:12px;background:rgba(217,178,95,.08);display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+/* finale */
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:20}
+.finale{position:fixed;inset:0;z-index:15;display:grid;place-items:center;background:rgba(10,6,14,.78);padding:16px;overflow:auto}
+.banner{max-width:640px;width:100%;text-align:center;padding:34px clamp(18px,4vw,44px);border-radius:18px;background:radial-gradient(ellipse at 50% 0%,#3a2547,#1d1324 70%);border:2px solid var(--gold);box-shadow:0 0 0 6px rgba(217,178,95,.12),0 30px 80px rgba(0,0,0,.6);animation:rise .6s cubic-bezier(.2,1.4,.4,1)}
+@keyframes rise{from{transform:scale(.8) translateY(30px);opacity:0}}
+.banner .crest{display:flex;justify-content:center;gap:8px;margin-bottom:12px}
+.banner .crest .pip{width:30px;height:30px;font-size:15px}
+.banner h2{font-size:clamp(30px,5vw,46px);margin:0;line-height:1.05;background:linear-gradient(180deg,#fff1c6,#d9b25f);-webkit-background-clip:text;background-clip:text;color:transparent}
+.banner p{font-size:17px;color:var(--dim)}
+.misslist{text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 14px;max-height:200px;overflow:auto;font-size:14px;margin:12px 0}
+.banner .actions{justify-content:center}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--gold);padding:10px 16px;border-radius:10px;z-index:30}
+@media(max-width:980px){.stage{grid-template-columns:1fr;position:static}.cardimg{width:min(360px,86vw);margin:0 auto}}
+@media(max-width:760px){main{grid-template-columns:1fr}.cardimg{width:min(300px,74vw)}.act1{position:sticky;bottom:0;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(22,15,28,0),var(--bg) 35%);z-index:3}.keys{display:none}.ledger{position:static;max-height:none}.list{max-height:60vh}header h1{font-size:18px}}
+@media(prefers-reduced-motion:reduce){.banner{animation:none}.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<canvas id="confetti" hidden></canvas>
+
+<script>
+{
+const SAMPLE = `1 Massacre Girl, Most Wanted *CMDR*
+1 Midnight Reaper
+1 Vampiric Rites
+1 Kingpin's Enforcers
+1 Ravenous Amulet
+1 Visions of Villainy
+1 Cast Away Doubt
+1 Mazemind Tome
+1 Arbiter of Woe
+1 Red Room Recruit
+1 Vengeful Bloodwitch
+1 Kalastria Highborn
+1 Marauding Blight-Priest
+1 Massacre Wurm
+1 Exsanguinate
+1 Screeching Soulbreaker
+1 Gideon the Oathless
+1 Soul-Shackled Zombie
+1 Infestation Sage
+1 Dread Summons
+1 Suspicious Shambler
+1 Project Deathlok Soldier
+1 Gallia, Tragic Host
+1 Rhovanion Rampager
+1 Front Porch Sentries
+1 Stony-Voiced Goblins
+1 Mabel, Bitter Recluse
+1 Long-Bodied Grey Dog
+1 Zombify
+1 Rewrite Regrets
+1 Nullpriest of Oblivion
+1 Driver of the Dead
+1 Gathering of Darkness
+1 Undying Malice
+1 Fake Your Own Death
+1 Vile Entomber
+1 Hero's Downfall
+1 Bake into a Pie
+1 Hour of Defeat
+1 Extended Absence
+1 Feed the Swarm
+1 Silence the Echo
+1 Tribute to Hunger
+1 Dark Deed
+1 Last Gasp
+1 Moment of Craving
+1 Gatekeeper of Malakir
+1 Winter, Tormented Loner
+1 Seeker's Folly
+1 Meteor Golem
+1 Archive Arbiter
+1 Desecration Demon
+1 Vampire Nighthawk
+1 Apex Witchstalker
+1 Roxxon Brutes
+1 Myojin of Night's Reach
+1 Steel Hellkite
+1 Sol Ring
+1 Arcane Signet
+1 Heraldic Banner
+1 Murmuring Volume
+1 Gilded Lotus
+1 Solemn Simulacrum
+1 Burnished Hart
+1 Three Tree Mascot
+1 Swiftfoot Boots
+1 Basilisk Collar
+1 Command Tower
+1 Room of Refuge
+1 Evolving Wilds
+1 Rogue's Passage
+1 Cryptic Caves
+1 Crawling Barrens
+1 Hall of Echoes
+26 Swamp`;
+
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+const SAVE_KEY = 'deckpull.session.v1';
+
+let S = null; // {title, text, entries:[{qty,name,cmdr}], cards:{lname:card}, order, idx, found:{i:n}, missing:{i:true}, sort, face}
+
+/* ---------- parsing ---------- */
+function parseDeck(text){
+  const out = []; const seen = new Map();
+  for (let raw of text.split(/\r?\n/)){
+    let line = raw.trim();
+    if (!line || line.startsWith('//') || line.startsWith('#')) continue;
+    if (/^(deck|commander|sideboard|maybeboard|companion|about|name)\b:?\s*$/i.test(line)) continue;
+    let cmdr = false;
+    if (/\*CMDR\*/i.test(line)) { cmdr = true; line = line.replace(/\*CMDR\*/ig,'').trim(); }
+    line = line.replace(/\s\*F\*|\s\*E\*/ig,'').trim();
+    const m = line.match(/^(\d+)\s*x?\s+(.+)$/i);
+    let qty = 1, name = line;
+    if (m){ qty = parseInt(m[1],10); name = m[2]; }
+    name = name.replace(/\s+\([A-Z0-9]{2,6}\)\s*[\w★-]*\s*$/i,'').replace(/\s+\[[^\]]+\]\s*$/,'').replace(/\s+#.*$/,'').trim();
+    if (!name || qty < 1) continue;
+    const key = name.toLowerCase() + (cmdr?'|c':'');
+    if (seen.has(key)) { seen.get(key).qty += qty; continue; }
+    const e = {qty, name, cmdr}; seen.set(key, e); out.push(e);
+  }
+  return out;
+}
+
+/* ---------- Scryfall ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function sfFetch(url, opts){
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(url, {...opts, signal: ctl.signal, headers:{'Accept':'application/json', ...(opts&&opts.body?{'Content-Type':'application/json'}:{})}});
+    return r;
+  } finally { clearTimeout(t); }
+}
+function slim(c){
+  const faces = (c.card_faces && c.card_faces.length) ? c.card_faces : null;
+  const img = f => (f && f.image_uris) ? (f.image_uris.normal || f.image_uris.large) : null;
+  const faceList = faces ? faces.map(f => ({
+    name:f.name, mana_cost:f.mana_cost||'', type_line:f.type_line||'', oracle_text:f.oracle_text||'',
+    flavor_text:f.flavor_text||'', power:f.power, toughness:f.toughness, loyalty:f.loyalty,
+    image: img(f) || img(c)
+  })) : [{name:c.name, mana_cost:c.mana_cost||'', type_line:c.type_line||'', oracle_text:c.oracle_text||'',
+    flavor_text:c.flavor_text||'', power:c.power, toughness:c.toughness, loyalty:c.loyalty, image: img(c)}];
+  return {name:c.name, cmc:c.cmc||0, type_line:c.type_line||faceList[0].type_line, color_identity:c.color_identity||[],
+    colors:c.colors || (faces && faces[0].colors) || [], set_name:c.set_name, set:c.set, collector_number:c.collector_number,
+    rarity:c.rarity, artist:c.artist, price:c.prices && (c.prices.usd || c.prices.usd_foil), uri:c.scryfall_uri, faces:faceList};
+}
+async function loadCards(entries, onProgress){
+  const cards = {}; const names = [...new Set(entries.map(e => e.name))];
+  const notFound = [];
+  for (let i = 0; i < names.length; i += 75){
+    const chunk = names.slice(i, i+75);
+    const ids = chunk.map(n => ({name: n.includes(' // ') ? n.split(' // ')[0] : n}));
+    const r = await sfFetch('https://api.scryfall.com/cards/collection', {method:'POST', body: JSON.stringify({identifiers: ids})});
+    if (!r.ok) throw new Error('Scryfall answered ' + r.status);
+    const j = await r.json();
+    for (const c of j.data || []){
+      const s = slim(c);
+      cards[c.name.toLowerCase()] = s;
+      if (c.card_faces) for (const f of c.card_faces) cards[f.name.toLowerCase()] = s;
+    }
+    for (const nf of j.not_found || []) notFound.push(nf.name);
+    onProgress(Math.min(names.length, i + 75), names.length);
+    await sleep(120);
+  }
+  // fuzzy fallback for anything the batch lookup missed
+  for (const n of names){
+    if (cards[n.toLowerCase()]) continue;
+    try {
+      const r = await sfFetch('https://api.scryfall.com/cards/named?fuzzy=' + encodeURIComponent(n));
+      if (r.ok){ const c = await r.json(); cards[n.toLowerCase()] = slim(c); }
+    } catch(e){}
+    await sleep(110);
+  }
+  return cards;
+}
+
+/* ---------- symbols ---------- */
+function pip(sym){
+  const s = sym.toUpperCase().replace('/','');
+  const base = /^[WUBRGC]$/.test(s) ? 'p'+s : (/^[WUBRG]/.test(s) ? 'p'+s[0] : 'pN');
+  const label = s.length > 2 ? s.slice(0,2) : s;
+  return `<span class="pip ${base}" title="{${esc(sym)}}"><img alt="${esc(label)}" src="https://svgs.scryfall.io/card-symbols/${encodeURIComponent(s)}.svg" onerror="this.replaceWith(document.createTextNode(this.alt))"></span>`;
+}
+const symbolize = txt => esc(txt).replace(/\{([^}]+)\}/g, (_, s) => pip(s));
+function ciPips(ci){ return (ci && ci.length ? ci : ['C']).map(c => pip(c)).join(''); }
+
+/* ---------- ordering ---------- */
+const TYPE_ORDER = ['Commander','Creature','Planeswalker','Battle','Instant','Sorcery','Artifact','Enchantment','Land','Basic Land','Not found'];
+function typeGroup(e, c){
+  if (e.cmdr) return 'Commander';
+  if (!c) return 'Not found';
+  const t = c.type_line.split('//')[0];
+  if (/Basic/.test(t) && /Land/.test(t)) return 'Basic Land';
+  for (const k of ['Creature','Planeswalker','Battle','Land','Instant','Sorcery','Artifact','Enchantment']) if (t.includes(k)) return k;
+  return 'Other';
+}
+const WUBRG = 'WUBRG';
+const colorKey = c => !c ? 99 : (c.color_identity.length === 0 ? 50 : c.color_identity.length > 1 ? 40 + c.color_identity.length : WUBRG.indexOf(c.color_identity[0]) * 5);
+function buildOrder(){
+  const idx = S.entries.map((_, i) => i);
+  const card = i => S.cards[S.entries[i].name.toLowerCase()];
+  if (S.sort === 'type'){
+    idx.sort((a, b) => {
+      const ga = TYPE_ORDER.indexOf(typeGroup(S.entries[a], card(a))), gb = TYPE_ORDER.indexOf(typeGroup(S.entries[b], card(b)));
+      if (ga !== gb) return (ga<0?50:ga) - (gb<0?50:gb);
+      return ((card(a)||{}).cmc||0) - ((card(b)||{}).cmc||0) || S.entries[a].name.localeCompare(S.entries[b].name);
+    });
+  } else if (S.sort === 'color'){
+    idx.sort((a, b) => (S.entries[b].cmdr - S.entries[a].cmdr) || colorKey(card(a)) - colorKey(card(b)) || ((card(a)||{}).cmc||0) - ((card(b)||{}).cmc||0) || S.entries[a].name.localeCompare(S.entries[b].name));
+  } else if (S.sort === 'abc'){
+    idx.sort((a, b) => (S.entries[b].cmdr - S.entries[a].cmdr) || S.entries[a].name.localeCompare(S.entries[b].name));
+  }
+  return idx;
+}
+function groupLabel(i){
+  const e = S.entries[i], c = S.cards[e.name.toLowerCase()];
+  if (S.sort === 'type') return typeGroup(e, c);
+  if (S.sort === 'color'){
+    if (e.cmdr) return 'Commander';
+    if (!c) return 'Not found';
+    const ci = c.color_identity;
+    if (!ci.length) return 'Colorless';
+    if (ci.length > 1) return 'Multicolor';
+    return {W:'White',U:'Blue',B:'Black',R:'Red',G:'Green'}[ci[0]];
+  }
+  return null;
+}
+
+/* ---------- state helpers ---------- */
+const total = () => S.entries.reduce((a, e) => a + e.qty, 0);
+const pulled = () => S.entries.reduce((a, e, i) => a + Math.min(e.qty, S.found[i] || 0), 0);
+const missingCount = () => S.entries.reduce((a, e, i) => a + (S.missing[i] ? e.qty - Math.min(e.qty, S.found[i]||0) : 0), 0);
+const status = i => (S.found[i]||0) >= S.entries[i].qty ? 'ok' : S.missing[i] ? 'bad' : '';
+function save(){ store.set(SAVE_KEY, {title:S.title, text:S.text, cards:S.cards, idx:S.idx, found:S.found, missing:S.missing, sort:S.sort, done:S.done, t:Date.now()}); }
+
+/* ---------- views ---------- */
+function viewImport(errMsg){
+  const prev = store.get(SAVE_KEY);
+  app.innerHTML = `
+  <section class="import">
+    <h1>Pull your deck, card by card</h1>
+    <p class="lead">Import a decklist and see each card one at a time, with full art and rules text, so you know exactly what to dig out of your collection. Press Found when it's in your hand.</p>
+    ${prev && prev.text ? `<div class="resume"><span>You have a pull in progress: <b>${esc(prev.title)}</b></span><span class="irow" style="margin:0"><button class="btn primary" id="resume" style="flex:none">Resume</button><button class="btn" id="discard">Discard</button></span></div>` : ''}
+    <div class="drop" id="drop" style="margin-top:18px">
+      <strong>Drop a decklist .txt here</strong>
+      <span style="color:var(--dim)">Lines like <code>1 Sol Ring</code> or <code>26 Swamp</code>. Mark the commander with <code>*CMDR*</code>.</span>
+      <div class="irow" style="justify-content:center"><label class="btn" for="file" style="display:inline-grid;place-items:center">Choose file</label><input id="file" type="file" accept=".txt,.dec,.dek,text/plain" hidden></div>
+    </div>
+    <textarea id="paste" placeholder="…or paste your list here"></textarea>
+    <div class="irow">
+      <button class="btn primary" id="go" style="flex:0 1 240px">Start pulling</button>
+      <button class="btn" id="sample">Load sample: Massacre Girl</button>
+      <label style="color:var(--dim)">Order <select id="sortSel"><option value="list">As imported</option><option value="type">By card type</option><option value="color">By color</option><option value="abc">A to Z</option></select></label>
+    </div>
+    ${errMsg ? `<div class="err">${esc(errMsg)}</div>` : ''}
+    <div class="irow"><button class="btn" id="install" hidden>Install Deck Pull</button></div>
+    ${navigator.onLine === false ? '<div class="offline">You are offline. Cards you have looked at before still show; new lists need a connection.</div>' : ''}
+  </section>`;
+  const ib = document.getElementById('install');
+  if (deferredInstall){ ib.hidden = false; ib.onclick = async () => { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; ib.hidden = true; }; }
+  let fileTitle = null;
+  const paste = document.getElementById('paste');
+  const readFile = f => { fileTitle = f.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' '); f.text().then(t => { paste.value = t; }); };
+  document.getElementById('file').onchange = e => e.target.files[0] && readFile(e.target.files[0]);
+  const drop = document.getElementById('drop');
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) readFile(f); };
+  document.getElementById('sample').onclick = () => { paste.value = SAMPLE; fileTitle = 'Massacre Girl Aristocrats'; };
+  document.getElementById('go').onclick = () => start(paste.value, fileTitle, document.getElementById('sortSel').value);
+  if (prev && prev.text){
+    document.getElementById('resume').onclick = () => { S = {...prev, entries: parseDeck(prev.text), face:0}; S.order = buildOrder(); viewPull(); };
+    document.getElementById('discard').onclick = () => { store.del(SAVE_KEY); viewImport(); };
+  }
+}
+
+async function start(text, title, sort){
+  const entries = parseDeck(text || '');
+  if (!entries.length) return viewImport('That list looks empty. Each line should start with a count, like "1 Sol Ring".');
+  app.innerHTML = `<div class="loading"><div class="spin"></div><div class="display" style="font-size:22px">Summoning card data</div><div id="lp" style="color:var(--dim)">Asking Scryfall about ${entries.length} cards…</div></div>`;
+  let cards;
+  try {
+    cards = await loadCards(entries, (a, b) => { const el = document.getElementById('lp'); if (el) el.textContent = `Looked up ${a} of ${b} names…`; });
+  } catch(e){
+    return viewImport('Could not reach Scryfall (' + (e.message || e) + '). Check your internet connection and try again.');
+  }
+  S = {title: title || 'Your deck', text, entries, cards, idx:0, found:{}, missing:{}, sort: sort || 'list', face:0, done:false};
+  S.order = buildOrder();
+  save(); viewPull();
+}
+
+function viewPull(){
+  app.innerHTML = `
+  <header>
+    <h1>Deck Pull</h1>
+    <div class="prog"><div class="bar"><i id="pbar"></i></div><b id="pnum"></b></div>
+    <button class="hbtn" id="newDeck">New deck</button>
+  </header>
+  <main>
+    <section class="stage" id="stage"></section>
+    <aside class="ledger">
+      <div class="lhead"><h2 id="dtitle"></h2>
+        <select id="sortSel" aria-label="Order"><option value="list">As imported</option><option value="type">By card type</option><option value="color">By color</option><option value="abc">A to Z</option></select></div>
+      <div class="list" id="list"></div>
+      <div class="lfoot" id="lfoot"></div>
+    </aside>
+  </main>`;
+  document.getElementById('dtitle').textContent = S.title;
+  const sel = document.getElementById('sortSel'); sel.value = S.sort;
+  sel.onchange = () => { const curEntry = S.order[S.idx]; S.sort = sel.value; S.order = buildOrder(); S.idx = Math.max(0, S.order.indexOf(curEntry)); save(); render(); };
+  document.getElementById('newDeck').onclick = () => { viewImport(); };
+  render();
+}
+
+function render(){
+  const i = S.order[S.idx], e = S.entries[i], c = S.cards[e.name.toLowerCase()];
+  const T = total(), P = pulled();
+  document.getElementById('pbar').style.width = (T ? P / T * 100 : 0) + '%';
+  document.getElementById('pnum').textContent = `${P} of ${T} cards pulled`;
+  const f = c ? c.faces[Math.min(S.face, c.faces.length-1)] : null;
+  const have = Math.min(e.qty, S.found[i] || 0);
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <div>
+      <div class="cardimg">${f && f.image ? `<img src="${esc(f.image)}" alt="${esc(f.name)}">` : `<div class="noimg">${esc(e.name)}</div>`}</div>
+      ${c && c.faces.length > 1 && c.faces[1].image !== c.faces[0].image ? `<button class="btn flip" id="flip">Flip to ${esc(c.faces[S.face ? 0 : 1].name)}</button>` : ''}
+    </div>
+    <div class="info">
+      <div class="step">Card ${S.idx + 1} of ${S.order.length}${e.cmdr ? ' · Your commander' : ''}</div>
+      <h2>${esc(f ? f.name : e.name)}</h2>
+      ${f && f.mana_cost ? `<div class="cost">${symbolize(f.mana_cost)}</div>` : ''}
+      ${f ? `<div class="type">${esc(f.type_line)}</div>` : `<div class="err">Scryfall couldn't find this card. Check the spelling in your list; you can still mark it found or missing.</div>`}
+      ${f && f.oracle_text ? `<div class="oracle">${f.oracle_text.split('\n').map(p => `<p>${symbolize(p)}</p>`).join('')}</div>` : ''}
+      ${f && f.flavor_text ? `<div class="flavor">${esc(f.flavor_text)}</div>` : ''}
+      ${f && f.power != null ? `<div class="pt">${esc(f.power)}/${esc(f.toughness)}</div>` : ''}
+      ${f && f.loyalty != null ? `<div class="pt">Loyalty ${esc(f.loyalty)}</div>` : ''}
+      ${c ? `<dl class="meta"><dt>Set</dt><dd>${esc(c.set_name)} (${esc((c.set||'').toUpperCase())} #${esc(c.collector_number)})</dd><dt>Rarity</dt><dd style="text-transform:capitalize">${esc(c.rarity)}</dd><dt>Artist</dt><dd>${esc(c.artist)}</dd>${c.price ? `<dt>Price</dt><dd>about $${esc(c.price)}</dd>` : ''}<dt>Colors</dt><dd><span class="cost">${ciPips(c.color_identity)}</span></dd></dl>` : ''}
+      ${e.qty > 1 ? `<div class="qty"><button id="qminus" aria-label="One fewer">−</button><span><span class="n">${have}</span> <span style="color:var(--dim)">of ${e.qty} found</span></span><button id="qplus" aria-label="One more">+</button></div>` : ''}
+      <div class="actions act1">
+        <button class="btn primary" id="next">${e.qty > 1 && have < e.qty ? `Found all ${e.qty}` : (have >= e.qty ? 'Next card' : 'Found it, next')}</button>
+      </div>
+      <div class="actions">
+        <button class="btn" id="back" ${S.idx === 0 ? 'disabled' : ''}>Back</button>
+        <button class="btn miss" id="miss">${S.missing[i] ? 'Marked missing' : "Can't find it"}</button>
+        <button class="btn" id="skip">Skip for now</button>
+      </div>
+      <div class="keys"><kbd>Enter</kbd> found · <kbd>←</kbd> back · <kbd>→</kbd> skip · <kbd>M</kbd> missing${e.qty > 1 ? ' · <kbd>+</kbd> <kbd>−</kbd> count' : ''}</div>
+    </div>`;
+  const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+  on('flip', () => { S.face = S.face ? 0 : 1; render(); });
+  on('next', found); on('back', back); on('miss', missing); on('skip', skip);
+  on('qplus', () => bump(1)); on('qminus', () => bump(-1));
+  renderList();
+  // preload next card image
+  const nx = S.order[S.idx + 1]; const nc = nx != null && S.cards[S.entries[nx].name.toLowerCase()];
+  if (nc && nc.faces[0].image){ const im = new Image(); im.src = nc.faces[0].image; }
+}
+
+function renderList(){
+  let html = '', lastG = null;
+  S.order.forEach((i, pos) => {
+    const e = S.entries[i], c = S.cards[e.name.toLowerCase()];
+    const g = groupLabel(i);
+    if (g && g !== lastG){
+      const n = S.order.filter(j => groupLabel(j) === g).reduce((a, j) => a + S.entries[j].qty, 0);
+      html += `<div class="grp">${esc(g)} (${n})</div>`; lastG = g;
+    }
+    const st = status(i), cur = pos === S.idx;
+    const icon = st === 'ok' ? '✓' : st === 'bad' ? '✗' : cur ? '▶' : '';
+    const qtxt = e.qty > 1 ? `${Math.min(e.qty, S.found[i]||0)}/${e.qty}` : e.qty;
+    html += `<button class="row ${st} ${cur ? 'cur' : ''}" data-pos="${pos}"><span class="st ${st || (cur ? 'cur' : '')}">${icon}</span><span class="q">${qtxt}</span><span class="nm">${esc(e.name)}${e.cmdr ? ' <span style="color:var(--gold)">★</span>' : ''}</span><span class="ci">${c ? ciPips(c.color_identity) : ''}</span></button>`;
+  });
+  const list = document.getElementById('list');
+  list.innerHTML = html;
+  list.querySelectorAll('.row').forEach(r => r.onclick = () => { S.idx = +r.dataset.pos; S.face = 0; save(); render(); });
+  const curEl = list.querySelector('.row.cur');
+  if (curEl){ const lr = list.getBoundingClientRect(), cr = curEl.getBoundingClientRect(); if (cr.top < lr.top + 30 || cr.bottom > lr.bottom) list.scrollTop += cr.top - lr.top - lr.height / 3; }
+  const M = missingCount();
+  document.getElementById('lfoot').innerHTML = `<span><b style="color:var(--ok)">${pulled()}</b> pulled</span><span><b style="color:var(--bad)">${M}</b> missing</span><span><b>${total() - pulled() - M}</b> to go</span>`;
+}
+
+/* ---------- actions ---------- */
+function nextUnfinished(from){
+  for (let k = 1; k <= S.order.length; k++){
+    const p = (from + k) % S.order.length;
+    if (!status(S.order[p])) return p;
+  }
+  return -1;
+}
+function advance(){
+  S.face = 0;
+  const all = S.order.every(i => status(i));
+  if (all){ save(); render(); return finale(); }
+  // go to next card in order; if at end, wrap to first unfinished (skipped) card
+  if (S.idx < S.order.length - 1) S.idx++;
+  else { const p = nextUnfinished(S.idx); if (p >= 0) S.idx = p; }
+  save(); render();
+}
+function found(){ const i = S.order[S.idx]; S.found[i] = S.entries[i].qty; delete S.missing[i]; advance(); }
+function missing(){ const i = S.order[S.idx]; if ((S.found[i]||0) >= S.entries[i].qty) S.found[i] = 0; S.missing[i] = true; advance(); }
+function skip(){ S.face = 0; if (S.idx < S.order.length - 1) S.idx++; else { const p = nextUnfinished(S.idx); if (p >= 0) S.idx = p; } save(); render(); }
+function back(){ if (S.idx > 0){ S.idx--; S.face = 0; save(); render(); } }
+function bump(d){
+  const i = S.order[S.idx]; const q = S.entries[i].qty;
+  S.found[i] = Math.max(0, Math.min(q, (S.found[i]||0) + d));
+  if (S.found[i] >= q){ delete S.missing[i]; return advance(); }
+  save(); render();
+}
+document.addEventListener('keydown', ev => {
+  if (!S || !document.getElementById('stage') || document.querySelector('.finale')) return;
+  if (ev.target.closest('input,textarea,select')) return;
+  if (ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); found(); }
+  else if (ev.key === 'ArrowLeft') back();
+  else if (ev.key === 'ArrowRight') skip();
+  else if (ev.key.toLowerCase() === 'm') missing();
+  else if (ev.key === '+' || ev.key === '=') { if (S.entries[S.order[S.idx]].qty > 1) bump(1); }
+  else if (ev.key === '-') { if (S.entries[S.order[S.idx]].qty > 1) bump(-1); }
+});
+
+/* ---------- finale ---------- */
+function missingLines(){
+  return S.order.filter(i => S.missing[i]).map(i => { const e = S.entries[i]; return `${e.qty - Math.min(e.qty, S.found[i]||0)} ${e.name}`; });
+}
+function toast(msg){ const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
+function finale(){
+  S.done = true; save();
+  const ml = missingLines(); const P = pulled(), T = total();
+  const cmdr = S.entries.find(e => e.cmdr);
+  const ci = (cmdr && S.cards[cmdr.name.toLowerCase()]) ? S.cards[cmdr.name.toLowerCase()].color_identity : ['W','U','B','R','G'];
+  const wrap = document.createElement('div'); wrap.className = 'finale';
+  wrap.innerHTML = `<div class="banner" role="dialog" aria-label="Deck complete">
+    <div class="crest">${ciPips(ci.length ? ci : ['C'])}</div>
+    <h2>${ml.length ? 'The ritual is nearly complete' : 'Your deck is assembled'}</h2>
+    <p>${ml.length ? `You pulled <b style="color:var(--ink)">${P} of ${T}</b> cards for ${esc(S.title)}. These are still out there somewhere:` : `All <b style="color:var(--ink)">${T}</b> cards of ${esc(S.title)} are in hand. Shuffle up, Planeswalker.`}</p>
+    ${ml.length ? `<div class="misslist">${ml.map(l => esc(l)).join('<br>')}</div>` : ''}
+    <div class="actions">
+      ${ml.length ? `<button class="btn" id="copyMiss">Copy missing list</button><button class="btn" id="dlMiss">Save missing list</button>` : ''}
+      <button class="btn" id="review">Review deck</button>
+      <button class="btn primary" id="again" style="flex:0 1 auto">Pull another deck</button>
+    </div></div>`;
+  document.body.appendChild(wrap);
+  confetti(ci);
+  const close = () => { wrap.remove(); };
+  wrap.querySelector('#review').onclick = close;
+  wrap.querySelector('#again').onclick = () => { close(); store.del(SAVE_KEY); S = null; viewImport(); };
+  const cp = wrap.querySelector('#copyMiss');
+  if (cp) cp.onclick = () => { navigator.clipboard.writeText(ml.join('\n')).then(() => toast('Missing list copied'), () => toast('Copy failed, select the list instead')); };
+  const dl = wrap.querySelector('#dlMiss');
+  if (dl) dl.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ml.join('\n') + '\n'], {type:'text/plain'})); a.download = S.title.replace(/[^\w ]+/g,'').trim().replace(/ +/g,'_') + '_missing.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+}
+function confetti(ci){
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = document.getElementById('confetti'); cv.hidden = false;
+  const ctx = cv.getContext('2d'); const dpr = devicePixelRatio || 1;
+  const resize = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+  resize();
+  const pal = {W:'#fff6d0',U:'#4aa3e8',B:'#9b7bb8',R:'#ef5b3a',G:'#3fbf7f',C:'#cdc4c0'};
+  const cols = [...ci.map(c => pal[c] || '#ccc'), '#f3d58c', '#d9b25f', '#fff1c6'];
+  const parts = [];
+  for (let k = 0; k < 220; k++){
+    const fromLeft = k % 2 === 0;
+    parts.push({x: fromLeft ? 0 : innerWidth, y: innerHeight * (0.55 + Math.random()*0.3),
+      vx: (fromLeft ? 1 : -1) * (4 + Math.random()*9), vy: -(9 + Math.random()*11),
+      r: 4 + Math.random()*6, a: Math.random()*6.28, va: (Math.random()-.5)*.3,
+      c: cols[k % cols.length], shape: k % 5 === 0 ? 'star' : k % 3 === 0 ? 'circle' : 'rect'});
+  }
+  let frame = 0;
+  const tick = () => {
+    frame++;
+    ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,innerWidth,innerHeight);
+    for (const p of parts){
+      p.vy += 0.28; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.a += p.va;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.c;
+      if (p.shape === 'rect') ctx.fillRect(-p.r, -p.r/2.5, p.r*2, p.r/1.25);
+      else if (p.shape === 'circle'){ ctx.beginPath(); ctx.arc(0,0,p.r/1.6,0,6.28); ctx.fill(); }
+      else { ctx.beginPath(); for (let j = 0; j < 10; j++){ const rr = j % 2 ? p.r/2.2 : p.r; ctx.lineTo(Math.cos(j*0.628)*rr, Math.sin(j*0.628)*rr); } ctx.fill(); }
+      ctx.restore();
+    }
+    if (frame < 260) requestAnimationFrame(tick); else { ctx.clearRect(0,0,innerWidth,innerHeight); cv.hidden = true; }
+  };
+  requestAnimationFrame(tick);
+}
+
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; const ib = document.getElementById('install'); if (ib){ ib.hidden = false; ib.onclick = async () => { e.prompt(); await e.userChoice.catch(() => {}); deferredInstall = null; ib.hidden = true; }; } });
+if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+viewImport();
+}
+</script>
+</body>
+</html>
